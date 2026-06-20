@@ -1,0 +1,21 @@
+{
+  "workspace_host": "https://adb-000000000000000.0.azuredatabricks.net/",
+  "variables": {
+    "env": "DEV",
+    "catalog": "de_internship_data_source",
+    "bronze_schema": "bronze_test",
+    "silver_schema": "silver_test",
+    "gold_schema": "gold_test",
+    "storage_account": "examplestorageacct",
+    "warehouse_id": "0000000000000000",
+    "volumes_path": "/Volumes/de_internship_data_source/default",
+    "spark_version": "16.4.x-scala2.12",
+    "node_type": "Standard_F4",
+    "num_workers": 1,
+    "policy_id": "0000000000000000",
+    "cluster_id": "0223-111904-7yrsod1c",
+    "git_url": "https://bitbucket.org/cognira/2k26_de_internship",
+    "git_provider": "bitbucketCloud",
+    "git_branch": "deployer_etl"
+  }
+}

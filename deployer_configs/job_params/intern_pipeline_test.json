@@ -1,0 +1,15 @@
+{
+  "job_key": "intern_pipeline_test",
+  "job_name": "intern_pipeline_test",
+  "alert_email": "owner@example.com",
+  "scala_main_class": "com.cognira.dq.SilverPipelineJob",
+  "scala_base_version": "1.0.8",
+  "python_package_name": "promo_metrics",
+  "python_entry_point": "run_gold_metrics",
+  "python_base_version": "0.2.0",
+  "incremental_tables": "[\"cdf_inbound_sales_transaction\", \"cdf_inbound_sales_transaction_line\"]",
+  "lakebase_tables": "[\"cdf_inbound_product_hierarchy\", \"cdf_inbound_location_hierarchy\", \"cdf_inbound_product_attributes\", \"cdf_inbound_location_attributes\"]",
+  "parquet_tables": "[\"cdf_inbound_price\", \"cdf_inbound_cost\"]",
+  "customer_tag": "ga",
+  "sub_env_tag": "dev"
+}

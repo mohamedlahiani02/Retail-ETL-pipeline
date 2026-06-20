@@ -1,0 +1,291 @@
+{
+  "name": "${job_name}-${env}",
+  "git_source": {
+    "git_url": "${git_url}",
+    "git_provider": "${git_provider}",
+    "git_branch": "${git_branch}"
+  },
+  "job_clusters": [
+    {
+      "job_cluster_key": "etl_cluster",
+      "new_cluster": {
+        "policy_id": "${policy_id}",
+        "spark_version": "${spark_version}",
+        "node_type_id": "${node_type}",
+        "num_workers": "${num_workers}",
+        "custom_tags": {
+          "customer": "${customer_tag}",
+          "sub_env": "${sub_env_tag}"
+        },
+        "spark_conf": {
+          "spark.cognira.bronzeSchema": "${bronze_schema}",
+          "spark.cognira.silverSchema": "${silver_schema}"
+        },
+        "azure_attributes": {
+          "availability": "SPOT_WITH_FALLBACK_AZURE"
+        },
+        "data_security_mode": "SINGLE_USER"
+      }
+    }
+  ],
+  "email_notifications": {
+    "on_failure": ["${alert_email}"],
+    "no_alert_for_skipped_runs": false
+  },
+  "webhook_notifications": {},
+  "notification_settings": {
+    "no_alert_for_skipped_runs": false,
+    "no_alert_for_canceled_runs": false
+  },
+  "timeout_seconds": 0,
+  "health": {
+    "rules": [
+      {
+        "metric": "RUN_DURATION_SECONDS",
+        "op": "GREATER_THAN",
+        "value": 2400
+      }
+    ]
+  },
+  "max_concurrent_runs": 1,
+  "tasks": [
+    {
+      "task_key": "Bronze_Direct_Full_Replace",
+      "run_if": "ALL_SUCCESS",
+      "for_each_task": {
+        "inputs": "${lakebase_tables}",
+        "concurrency": 2,
+        "task": {
+          "task_key": "Bronze_Direct_Full_Replace_iteration",
+          "run_if": "ALL_SUCCESS",
+          "notebook_task": {
+            "notebook_path": "notebooks/1-Ingestion/Lakebase/bronze_direct_full_replace",
+            "base_parameters": {
+              "table_name": "{{input}}",
+              "storage_account": "${storage_account}",
+              "catalog": "${catalog}"
+            },
+            "source": "GIT"
+          },
+          "job_cluster_key": "etl_cluster",
+          "timeout_seconds": 0,
+          "email_notifications": {},
+          "webhook_notifications": {}
+        }
+      },
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "Calendar_hierarchy_ingestion",
+      "depends_on": [
+        {"task_key": "Bronze_Direct_Full_Replace"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "sql_task": {
+        "file": {
+          "path": "notebooks/1-Ingestion/Legacy/Ingestion_legacy_calendar.sql",
+          "source": "GIT"
+        },
+        "warehouse_id": "${warehouse_id}"
+      },
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "Incremental_ingestion",
+      "depends_on": [
+        {"task_key": "Bronze_Direct_Full_Replace"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "for_each_task": {
+        "inputs": "${incremental_tables}",
+        "concurrency": 2,
+        "task": {
+          "task_key": "Incremental_ingestion_iteration",
+          "run_if": "ALL_SUCCESS",
+          "notebook_task": {
+            "notebook_path": "notebooks/1-Ingestion/Incremental/AUTOLOADER",
+            "base_parameters": {
+              "table_name": "{{input}}",
+              "storage_account": "${storage_account}",
+              "catalog": "${catalog}"
+            },
+            "source": "GIT"
+          },
+          "job_cluster_key": "etl_cluster",
+          "timeout_seconds": 0,
+          "email_notifications": {},
+          "webhook_notifications": {}
+        }
+      },
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "vendor_ingestion",
+      "depends_on": [
+        {"task_key": "Bronze_Direct_Full_Replace"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "sql_task": {
+        "file": {
+          "path": "notebooks/1-Ingestion/Legacy/legacy_ingestion_vendor.sql",
+          "source": "GIT"
+        },
+        "warehouse_id": "${warehouse_id}"
+      },
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "parquet_convertor",
+      "depends_on": [
+        {"task_key": "Bronze_Direct_Full_Replace"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "for_each_task": {
+        "inputs": "${parquet_tables}",
+        "concurrency": 1,
+        "task": {
+          "task_key": "parquet_convertor_iteration",
+          "run_if": "ALL_SUCCESS",
+          "notebook_task": {
+            "notebook_path": "notebooks/1-Ingestion/Parquet/bronze_parquet_converter",
+            "base_parameters": {
+              "storage_account": "${storage_account}",
+              "table_name": "{{input}}",
+              "run_date": "",
+              "catalog": "${catalog}"
+            },
+            "source": "GIT"
+          },
+          "job_cluster_key": "etl_cluster",
+          "timeout_seconds": 0,
+          "email_notifications": {},
+          "webhook_notifications": {}
+        }
+      },
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "parquet_ingestor",
+      "depends_on": [
+        {"task_key": "parquet_convertor"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "for_each_task": {
+        "inputs": "${parquet_tables}",
+        "concurrency": 1,
+        "task": {
+          "task_key": "parquet_ingestor_iteration",
+          "run_if": "ALL_SUCCESS",
+          "notebook_task": {
+            "notebook_path": "notebooks/1-Ingestion/Parquet/bronze_parquet_ingestor",
+            "base_parameters": {
+              "storage_account": "${storage_account}",
+              "table_name": "{{input}}",
+              "catalog": "${catalog}"
+            },
+            "source": "GIT"
+          },
+          "job_cluster_key": "etl_cluster",
+          "timeout_seconds": 0,
+          "email_notifications": {},
+          "webhook_notifications": {}
+        }
+      },
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "Validation_checks",
+      "depends_on": [
+        {"task_key": "Calendar_hierarchy_ingestion"},
+        {"task_key": "Bronze_Direct_Full_Replace"},
+        {"task_key": "Incremental_ingestion"},
+        {"task_key": "parquet_ingestor"},
+        {"task_key": "vendor_ingestion"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "spark_jar_task": {
+        "jar_uri": "",
+        "main_class_name": "${scala_main_class}",
+        "run_as_repl": true
+      },
+      "job_cluster_key": "etl_cluster",
+      "libraries": [
+        {"jar": "${volumes_path}/jars/jar-validation-check-assembly-${scala_base_version}+${scala_hash}.jar"}
+      ],
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "Transaction_line_validation",
+      "depends_on": [
+        {"task_key": "Validation_checks"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "notebook_task": {
+        "notebook_path": "notebooks/3-SilverAgg/transactions_line_validation",
+        "source": "GIT"
+      },
+      "job_cluster_key": "etl_cluster",
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "weekly_sales",
+      "depends_on": [
+        {"task_key": "Transaction_line_validation"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "notebook_task": {
+        "notebook_path": "notebooks/3-SilverAgg/Weekly sales",
+        "source": "GIT"
+      },
+      "job_cluster_key": "etl_cluster",
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    },
+    {
+      "task_key": "gold_metrics",
+      "depends_on": [
+        {"task_key": "weekly_sales"}
+      ],
+      "run_if": "ALL_SUCCESS",
+      "python_wheel_task": {
+        "package_name": "${python_package_name}",
+        "entry_point": "${python_entry_point}",
+        "named_parameters": {
+          "silver_db": "${catalog}.${silver_schema}",
+          "gold_db": "${catalog}.${gold_schema}"
+        }
+      },
+      "job_cluster_key": "etl_cluster",
+      "libraries": [
+        {"whl": "${volumes_path}/wheels/promo_metrics-${python_base_version}+${python_hash}-py3-none-any.whl"}
+      ],
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {}
+    }
+  ],
+  "tags": {"project": "etl-pipeline"},
+  "queue": {"enabled": true},
+  "performance_target": "PERFORMANCE_OPTIMIZED",
+  "access_control_list": [
+    {"group_name": "users", "permission_level": "CAN_VIEW"},
+    {"user_name": "owner@example.com", "permission_level": "CAN_MANAGE"}
+  ]
+}
